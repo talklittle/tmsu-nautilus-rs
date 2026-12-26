@@ -27,6 +27,10 @@ pub fn tags(path: &str) -> Vec<String> {
 }
 
 pub fn add_tags<S: AsRef<OsStr>, T: AsRef<str>>(filenames: &[S], tags: &[T]) {
+    if filenames.is_empty() {
+        return;
+    }
+
     for tag in tags {
         Command::new("tmsu")
             .arg("tag")
