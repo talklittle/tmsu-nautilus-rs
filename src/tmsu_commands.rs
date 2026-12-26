@@ -7,7 +7,7 @@ pub fn tags(path: &str) -> Vec<String> {
         .arg("tags")
         .arg("-1") // one tag per line
         .arg(&path)
-        .current_dir(Path::new(&path).parent().unwrap())
+        .current_dir(working_dir(path))
         .output();
 
     match output_result {
@@ -36,7 +36,7 @@ pub fn add_tags<S: AsRef<OsStr>, T: AsRef<str>>(filenames: &[S], tags: &[T]) {
             .arg("tag")
             .arg(format!("--tags=\"{}\"", tag.as_ref()))
             .args(filenames)
-            .current_dir(Path::new(&filenames[0]).parent().unwrap())
+            .current_dir(working_dir(&filenames[0]))
             .output()
             .expect("failed to tag files");
     }
@@ -47,7 +47,13 @@ pub fn untag(path: &str, tag: &str) {
         .arg("untag")
         .arg(path)
         .arg(tag)
-        .current_dir(Path::new(&path).parent().unwrap())
+        .current_dir(working_dir(path))
         .output()
         .expect("could not untag");
+}
+
+fn working_dir<S: AsRef<OsStr> + ?Sized>(path: &S) -> &Path {
+    let path = Path::new(path);
+    // use the path itself for the filesystem root, which has no parent
+    path.parent().unwrap_or(path)
 }
