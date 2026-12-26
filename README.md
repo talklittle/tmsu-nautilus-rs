@@ -7,9 +7,11 @@ GNOME Nautilus extension for file tagging using [TMSU](https://github.com/oniony
 ## Requirements
 
 * Nautilus 3
-* Gtk+ 3.20+
+* Gtk+ 3.22+
+* GLib 2.56+
+* glibc 2.34+ (for the released .deb and .so)
 * [TMSU](https://github.com/oniony/TMSU/) 0.6.1+
-* Rust 1.57+ (if compiling from source)
+* Rust 1.92+ (if compiling from source)
 
 ## Installation
 

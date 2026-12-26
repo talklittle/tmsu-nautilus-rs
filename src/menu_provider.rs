@@ -90,7 +90,7 @@ fn show_add_tag_window(files: Vec<FileInfo>) {
     window.connect_delete_event(move |_, _| {
         invalidate_file_infos(&files);
         gtk::main_quit();
-        Inhibit(false)
+        glib::Propagation::Proceed
     });
 
     window.show_all();
@@ -150,7 +150,7 @@ fn show_edit_tags_window(files: Vec<FileInfo>) {
     window.connect_delete_event(move |_, _| {
         invalidate_file_infos(&files);
         gtk::main_quit();
-        Inhibit(false)
+        glib::Propagation::Proceed
     });
 
     window.show();

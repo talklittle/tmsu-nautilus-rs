@@ -4,7 +4,6 @@ use crate::file_helpers::local_path;
 use crate::gtk_helpers;
 use crate::tmsu_commands;
 use gtk;
-use gtk::builders::ScrolledWindowBuilder;
 use gtk::prelude::*;
 use nautilus_extension::FileInfo;
 use std::path::{Path, PathBuf};
@@ -18,7 +17,7 @@ pub fn new_widget(files: &[FileInfo]) -> Option<gtk::Widget> {
 
     let frame = gtk::Frame::new(None);
 
-    let scrolled_window = ScrolledWindowBuilder::new().build();
+    let scrolled_window = gtk::ScrolledWindow::builder().build();
     scrolled_window.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Always);
     frame.add(&scrolled_window);
 
@@ -95,7 +94,7 @@ fn list_box_row(tag: &str, file: &FileInfo, path: &Path) -> gtk::ListBoxRow {
         // user clicked away; ignore changes
         entry.hide();
         tag_label_clone.show();
-        Inhibit(false)
+        glib::Propagation::Proceed
     });
 
     let tag_label_clone = tag_label;
