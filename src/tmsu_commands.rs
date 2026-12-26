@@ -57,7 +57,7 @@ pub fn add_tags<P: AsRef<Path>, T: AsRef<str>>(paths: &[P], tags: &[T]) {
 
 pub fn untag(path: &Path, tag: &str) {
     tmsu_command(path)
-        .and_then(|mut command| command.arg("untag").arg(path).arg(tag).output())
+        .and_then(|mut command| command.arg("untag").arg("--").arg(path).arg(tag).output())
         .expect("could not untag");
 }
 
