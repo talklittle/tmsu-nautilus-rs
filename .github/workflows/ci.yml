@@ -1,15 +1,29 @@
 name: CI
 on: push
+permissions:
+  contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Stay on 22.04, because later images only package the GTK 4
+    # libnautilus-extension4.
+    runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions-rs/toolchain@v1
+      - uses: actions/checkout@v7
         with:
-          profile: minimal
-          toolchain: stable
-      - uses: Swatinem/rust-cache@v1
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update
+      # Leave out target/, because `make clean` empties it before the build.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/.crates.toml
+            ~/.cargo/.crates2.json
+            ~/.cargo/bin/cargo-deb
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock', '.github/workflows/ci.yml') }}
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -18,12 +32,31 @@ jobs:
         run: make clean compile dist
       - name: Create .deb
         run: |
-          cargo install cargo-deb
-          cargo deb --no-build
-      - name: GitHub Release
-        uses: softprops/action-gh-release@v1
-        if: startsWith(github.ref, 'refs/tags/')
+          cargo install cargo-deb --version 3.8.0 --locked
+          cargo deb --no-build --deb-revision ""
+      - uses: actions/upload-artifact@v7
         with:
-          files: |
+          name: dist
+          path: |
             tmsu-nautilus-*/libtmsu-nautilus.so
+            target/debian/tmsu-nautilus*.deb
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --verify-tag --title "$GITHUB_REF_NAME" --notes "" \
+            tmsu-nautilus-*/libtmsu-nautilus.so \
             target/debian/tmsu-nautilus*.deb
