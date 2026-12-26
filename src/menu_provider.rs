@@ -1,6 +1,4 @@
 use crate::file_helpers::local_path;
-use crate::glib_ffi::gpointer;
-use crate::gobject_ffi::GObject;
 use crate::gtk_ffi::GtkWidget;
 use crate::gtk_helpers;
 use crate::tags_list;
@@ -26,7 +24,7 @@ impl MenuProvider for TmsuMenuProvider {
             "Add tags\u{2026}",
             None,
         );
-        add_tag_menuitem.set_activate_cb(add_tag_activate_cb);
+        add_tag_menuitem.on_activate(show_add_tag_window);
         sub_items.push(add_tag_menuitem);
 
         // TODO Edit multiple selected files
@@ -37,7 +35,7 @@ impl MenuProvider for TmsuMenuProvider {
                 "Edit tags\u{2026}",
                 None,
             );
-            edit_tags_menuitem.set_activate_cb(edit_tags_activate_cb);
+            edit_tags_menuitem.on_activate(show_edit_tags_window);
             sub_items.push(edit_tags_menuitem);
         }
 
@@ -48,9 +46,6 @@ impl MenuProvider for TmsuMenuProvider {
         vec![top_menuitem]
     }
 }
-
-nautilus_menu_item_activate_cb!(add_tag_activate_cb, show_add_tag_window);
-nautilus_menu_item_activate_cb!(edit_tags_activate_cb, show_edit_tags_window);
 
 fn show_add_tag_window(files: Vec<FileInfo>) {
     gtk_helpers::init_gtk();

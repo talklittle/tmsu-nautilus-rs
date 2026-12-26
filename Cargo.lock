@@ -367,9 +367,9 @@ dependencies = [
 
 [[package]]
 name = "nautilus-extension"
-version = "0.8.0"
+version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8edb455c79ac5972e0e55c3912ef989b2b417b39ce5e12baf0c4a58d87ff561c"
+checksum = "e975619876c0dbe692c1313988161f650b5a78c99930610da0357d907c5c580d"
 dependencies = [
  "gio-sys",
  "glib-sys",
@@ -382,9 +382,9 @@ dependencies = [
 
 [[package]]
 name = "nautilus-extension-sys"
-version = "0.8.0"
+version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "71ac2bcf4b4330cd277b7e0c6f1f1991b233b9b89e59986f31d2beb111f63a51"
+checksum = "3183adf49c2dbe2835b0d25ec474c225af33810da04abb559b281b5a060e51e8"
 dependencies = [
  "gio-sys",
  "glib-sys",

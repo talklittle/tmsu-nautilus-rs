@@ -138,7 +138,7 @@ fn parse_tags(stdout: &[u8], path: &Path) -> Vec<String> {
 }
 
 fn displayable(bytes: &[u8]) -> String {
-    // replace NUL, because GTK and nautilus-extension panic on strings with NUL
+    // replace NUL, because GTK panics on strings with NUL and nautilus-extension cuts them off at the NUL
     String::from_utf8_lossy(bytes).replace('\0', "\u{FFFD}")
 }
 
