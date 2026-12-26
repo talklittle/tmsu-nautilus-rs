@@ -1,26 +1,64 @@
 use std::env;
 use std::ffi::{CString, OsStr};
-use std::io;
+use std::io::{self, Read};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
+
+const TAGS_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_TAGS_OUTPUT: u64 = 1024 * 1024;
 
 pub fn tags(path: &Path) -> Vec<String> {
     let output_result = tmsu_command(path).and_then(|mut command| {
         command
             .arg("tags")
             .arg("-1") // one tag per line
-            .arg(path)
-            .output()
+            .arg(path);
+        limited_output(&mut command, TAGS_TIMEOUT, MAX_TAGS_OUTPUT)
     });
 
     match output_result {
-        Ok(output) => parse_tags(&output.stdout, path),
+        Ok(stdout) => parse_tags(&stdout, path),
         Err(err) => {
             eprintln!("could not query tmsu tags: {}", err);
             Vec::new()
         }
     }
+}
+
+fn limited_output(command: &mut Command, timeout: Duration, max_len: u64) -> io::Result<Vec<u8>> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let stdout = child.stdout.take();
+    let (sender, receiver) = mpsc::channel();
+    // read on another thread, because a blocking read has no timeout
+    thread::spawn(move || {
+        let mut output = Vec::new();
+        let result = stdout.map_or(Ok(0), |stdout| {
+            stdout.take(max_len + 1).read_to_end(&mut output)
+        });
+        let _ = sender.send(result.map(|_| output));
+    });
+    let received = receiver.recv_timeout(timeout);
+    // kill on every path, because tmsu may still run after a timeout or too much output
+    let _ = child.kill();
+    let _ = child.wait();
+
+    let output =
+        received.map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "tmsu took too long"))??;
+    if output.len() as u64 > max_len {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "tmsu printed too much output",
+        ));
+    }
+    Ok(output)
 }
 
 fn parse_tags(stdout: &[u8], path: &Path) -> Vec<String> {
@@ -95,11 +133,14 @@ fn working_dir(path: &Path) -> &Path {
 
 #[cfg(test)]
 mod tests {
-    use super::{find_in_path, parse_tags};
+    use super::{find_in_path, limited_output, parse_tags};
     use std::env;
     use std::fs;
+    use std::io;
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::time::{Duration, Instant};
 
     fn temp_dir(test_name: &str) -> PathBuf {
         let name = format!("tmsu-nautilus-{}-{}", std::process::id(), test_name);
@@ -190,5 +231,32 @@ mod tests {
     fn parse_tags_without_tags() {
         assert!(parse_tags(b"", Path::new("/tmp/a")).is_empty());
         assert!(parse_tags(b"/tmp/a:\n", Path::new("/tmp/a")).is_empty());
+    }
+
+    #[test]
+    fn limited_output_returns_stdout() {
+        let mut command = Command::new("printf");
+        command.arg("abc");
+        let output = limited_output(&mut command, Duration::from_secs(5), 3).unwrap();
+        assert_eq!(output, b"abc");
+    }
+
+    #[test]
+    fn limited_output_times_out() {
+        let mut command = Command::new("sleep");
+        command.arg("10");
+        let start = Instant::now();
+        let err = limited_output(&mut command, Duration::from_millis(100), 100).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn limited_output_rejects_long_output() {
+        let start = Instant::now();
+        let timeout = Duration::from_secs(5);
+        let err = limited_output(&mut Command::new("yes"), timeout, 100).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(start.elapsed() < timeout);
     }
 }
