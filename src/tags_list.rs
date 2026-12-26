@@ -250,5 +250,10 @@ fn on_row_activated(_list_box: &gtk::ListBox, list_box_row: &gtk::ListBoxRow) {
     entry.show();
 
     entry.set_text(tag_label.text().as_str());
+    // lay out the window before focusing the entry, because GTK scrolls to the position of the
+    // focused widget, and a widget that was just shown has no position yet
+    if let Some(window) = gtk_helpers::toplevel_window(&entry) {
+        window.check_resize();
+    }
     entry.grab_focus();
 }
