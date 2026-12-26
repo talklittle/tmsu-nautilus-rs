@@ -40,15 +40,37 @@ pub fn new_widget(files: &[FileInfo]) -> Option<gtk::Widget> {
 }
 
 fn add_tag_rows_from_file(list_box: &mut gtk::ListBox, file: &FileInfo, path: &Path) {
-    let tags = match file.attributes.get("tmsu_tags") {
-        Some(value) => value.split_whitespace().map(|s| s.to_owned()).collect(),
+    let result = match file.attributes.get("tmsu_tags") {
+        Some(value) => Ok(value.split_whitespace().map(|s| s.to_owned()).collect()),
         None => tmsu_commands::tags(path),
     };
 
-    for tag in tags {
-        let row = list_box_row(&tag, file, path);
-        list_box.add(&row);
+    match result {
+        Ok(tags) => {
+            for tag in tags {
+                let row = list_box_row(&tag, file, path);
+                list_box.add(&row);
+            }
+        }
+        Err(err) if tmsu_commands::is_no_database_error(&err) => {
+            list_box.add(&message_row("No TMSU database for this folder"));
+        }
+        Err(err) => list_box.add(&message_row(&format!("Could not show tags. {}", err))),
     }
+}
+
+fn message_row(message: &str) -> gtk::ListBoxRow {
+    let label = gtk::Label::new(Some(message));
+    label.set_halign(gtk::Align::Start);
+    label.set_line_wrap(true);
+
+    let row = gtk::ListBoxRow::new();
+    // disable activation, because on_row_activated expects a row with a tag
+    row.set_activatable(false);
+    row.set_selectable(false);
+    row.add(&label);
+    row.show_all();
+    row
 }
 
 fn list_box_row(tag: &str, file: &FileInfo, path: &Path) -> gtk::ListBoxRow {
