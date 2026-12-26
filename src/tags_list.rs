@@ -50,7 +50,15 @@ fn add_tag_rows_from_file(list_box: &gtk::ListBox, file: &FileInfo, path: &Path)
 
     let loading_row = message_row("Loading tags\u{2026}");
     list_box.add(&loading_row);
+    replace_rows_after_lookup(list_box, vec![loading_row.upcast()], file, path);
+}
 
+fn replace_rows_after_lookup(
+    list_box: &gtk::ListBox,
+    old_rows: Vec<gtk::Widget>,
+    file: &FileInfo,
+    path: &Path,
+) {
     let path_clone = path.to_path_buf();
     let lookup = gio::spawn_blocking(move || tmsu_commands::tags(&path_clone));
 
@@ -62,13 +70,16 @@ fn add_tag_rows_from_file(list_box: &gtk::ListBox, file: &FileInfo, path: &Path)
             let message = "The tag lookup stopped unexpectedly";
             Err(io::Error::new(io::ErrorKind::Other, message))
         });
-        // drop the result if the window was closed or the list reloaded during the lookup, because
-        // both remove the loading row
-        if loading_row.parent().is_none() {
+        // drop the result if the list box has no parent, because the window was closed during the
+        // lookup
+        if list_box.parent().is_none() {
             return;
         }
-        list_box.remove(&loading_row);
+        for row in &old_rows {
+            list_box.remove(row);
+        }
         add_tag_rows(&list_box, &file, &path, result);
+        list_box.set_sensitive(true);
     });
 }
 
@@ -148,9 +159,6 @@ fn list_box_row(tag: &str, file: &FileInfo, path: &Path) -> gtk::ListBoxRow {
             .and_then(|()| tmsu_commands::add_tags(&[&path_clone], &new_tags));
         file_clone.invalidate_extension_info();
 
-        // look up the window before the reload, because the reload removes the entry from the window
-        let window = gtk_helpers::toplevel_window(entry);
-
         // reload even after an error, because the old tag is gone if only adding the new tags failed
         if let Some(list_box) = entry
             .ancestor(gtk::ListBox::static_type())
@@ -161,6 +169,7 @@ fn list_box_row(tag: &str, file: &FileInfo, path: &Path) -> gtk::ListBoxRow {
 
         if let Err(err) = result {
             let message = format!("Could not edit tag. {}", err);
+            let window = gtk_helpers::toplevel_window(entry);
             gtk_helpers::show_error_dialog(window.as_ref(), &message);
         }
     });
@@ -213,11 +222,12 @@ fn on_clicked_remove_cb(button: &gtk::Button, file: &FileInfo, path: &Path) {
 }
 
 fn reload_tag_rows(list_box: &gtk::ListBox, file: &FileInfo, path: &Path) {
-    for row in list_box.children() {
-        list_box.remove(&row);
-    }
-
-    add_tag_rows_from_file(list_box, file, path);
+    // keep the old rows until the lookup finishes, because a shorter list would lose the scroll
+    // position
+    let old_rows = list_box.children();
+    // prevent further edits until then, because the old rows can include a tag that is gone
+    list_box.set_sensitive(false);
+    replace_rows_after_lookup(list_box, old_rows, file, path);
 }
 
 fn on_row_activated(_list_box: &gtk::ListBox, list_box_row: &gtk::ListBoxRow) {
