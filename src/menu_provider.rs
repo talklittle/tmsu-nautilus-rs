@@ -105,7 +105,10 @@ fn add_tags(entry: &gtk::Entry, file_infos: &[FileInfo], window: &gtk::Window) {
     let entry_text = entry.text();
     let filenames = filenames(file_infos);
     if filenames.is_empty() {
-        gtk_helpers::show_error_dialog(window, "Could not add tags. Unsupported files selected.");
+        gtk_helpers::show_error_dialog(
+            Some(window),
+            "Could not add tags. Unsupported files selected.",
+        );
         window.close();
         return;
     }
@@ -146,13 +149,19 @@ fn invalidate_file_infos(files: &[FileInfo]) {
 fn show_edit_tags_window(files: Vec<FileInfo>) {
     gtk_helpers::init_gtk();
 
+    let tags_list = match tags_list::new_widget(&files) {
+        Some(tags_list) => tags_list,
+        None => {
+            gtk_helpers::show_error_dialog(None, "Could not edit tags. Unsupported file selected.");
+            return;
+        }
+    };
+
     let window = gtk::Window::new(gtk::WindowType::Toplevel);
     window.set_title("TMSU");
     window.set_size_request(450, 500);
     window.set_border_width(10);
     window.set_type_hint(gdk::WindowTypeHint::Dialog);
-
-    let tags_list = tags_list::new_widget(&files);
 
     window.add(&tags_list);
 

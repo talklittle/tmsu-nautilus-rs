@@ -7,7 +7,12 @@ use gtk::prelude::*;
 use nautilus_extension::FileInfo;
 use percent_encoding;
 
-pub fn new_widget(files: &[FileInfo]) -> gtk::Widget {
+/// Returns `None` if any file is not local, because TMSU only handles local paths.
+pub fn new_widget(files: &[FileInfo]) -> Option<gtk::Widget> {
+    if files.iter().any(|file| file.get_uri_scheme() != "file") {
+        return None;
+    }
+
     let frame = gtk::Frame::new(None);
 
     let scrolled_window = ScrolledWindowBuilder::new().build();
@@ -29,7 +34,7 @@ pub fn new_widget(files: &[FileInfo]) -> gtk::Widget {
 
     frame.show();
 
-    frame.upcast::<gtk::Widget>()
+    Some(frame.upcast::<gtk::Widget>())
 }
 
 fn add_tag_rows_from_file(list_box: &mut gtk::ListBox, file: &FileInfo) {

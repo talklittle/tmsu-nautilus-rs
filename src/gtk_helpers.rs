@@ -11,9 +11,9 @@ pub fn init_gtk() {
     }
 }
 
-pub fn show_error_dialog(parent: &gtk::Window, message: &str) {
+pub fn show_error_dialog(parent: Option<&gtk::Window>, message: &str) {
     let dialog = gtk::MessageDialog::new(
-        Some(parent),
+        parent,
         gtk::DialogFlags::MODAL | gtk::DialogFlags::DESTROY_WITH_PARENT,
         gtk::MessageType::Error,
         gtk::ButtonsType::Close,
