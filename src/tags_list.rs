@@ -4,8 +4,10 @@ use crate::file_helpers::local_path;
 use crate::gtk_helpers;
 use crate::tmsu_commands;
 use gtk;
+use gtk::gio;
 use gtk::prelude::*;
 use nautilus_extension::FileInfo;
+use std::io;
 use std::path::{Path, PathBuf};
 
 /// Returns `None` if any file is not local, because TMSU only handles local paths.
@@ -40,11 +42,42 @@ pub fn new_widget(files: &[FileInfo]) -> Option<gtk::Widget> {
 }
 
 fn add_tag_rows_from_file(list_box: &gtk::ListBox, file: &FileInfo, path: &Path) {
-    let result = match file.attributes.get("tmsu_tags") {
-        Some(value) => Ok(value.split_whitespace().map(|s| s.to_owned()).collect()),
-        None => tmsu_commands::tags(path),
-    };
+    if let Some(value) = file.attributes.get("tmsu_tags") {
+        let tags = value.split_whitespace().map(|s| s.to_owned()).collect();
+        add_tag_rows(list_box, file, path, Ok(tags));
+        return;
+    }
 
+    let loading_row = message_row("Loading tags\u{2026}");
+    list_box.add(&loading_row);
+
+    let path_clone = path.to_path_buf();
+    let lookup = gio::spawn_blocking(move || tmsu_commands::tags(&path_clone));
+
+    let list_box = list_box.clone();
+    let file = file.clone();
+    let path = path.to_path_buf();
+    glib::spawn_future_local(async move {
+        let result = lookup.await.unwrap_or_else(|_| {
+            let message = "The tag lookup stopped unexpectedly";
+            Err(io::Error::new(io::ErrorKind::Other, message))
+        });
+        // drop the result if the window was closed or the list reloaded during the lookup, because
+        // both remove the loading row
+        if loading_row.parent().is_none() {
+            return;
+        }
+        list_box.remove(&loading_row);
+        add_tag_rows(&list_box, &file, &path, result);
+    });
+}
+
+fn add_tag_rows(
+    list_box: &gtk::ListBox,
+    file: &FileInfo,
+    path: &Path,
+    result: io::Result<Vec<String>>,
+) {
     match result {
         Ok(tags) => {
             for tag in tags {
