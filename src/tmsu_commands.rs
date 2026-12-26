@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::env;
 use std::ffi::{CString, OsStr};
 use std::io::{self, Read};
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -119,20 +120,21 @@ fn run_with_limits(command: &mut Command, timeout: Duration, max_len: u64) -> io
 fn wait_with_limits(child: &mut Child, timeout: Duration, max_len: u64) -> io::Result<Output> {
     let deadline = Instant::now() + timeout;
 
-    let stdout = child.stdout.take();
-    let stderr = child.stderr.take();
-    let (sender, receiver) = mpsc::channel();
-    // read on another thread, because a blocking read has no timeout
-    thread::spawn(move || {
-        let result = read_limited(stdout, max_len)
-            .and_then(|stdout| Ok((stdout, read_limited(stderr, max_len)?)));
-        let _ = sender.send(result);
-    });
-    let (stdout, stderr) = receiver.recv_timeout(timeout).map_err(|_| timed_out())??;
+    let mut stdout_pipe = child.stdout.take();
+    let mut stderr_pipe = child.stderr.take();
+    set_nonblocking(&stdout_pipe)?;
+    set_nonblocking(&stderr_pipe)?;
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
 
-    // poll for the exit status, because wait has no timeout
+    // poll for the exit status instead of waiting for the end of the pipes, because a process that
+    // another thread is starting can hold copies of the pipes open after tmsu has ended
     loop {
-        if let Some(status) = child.try_wait()? {
+        // check the status before reading, so that the last read gets all remaining output
+        let status = child.try_wait()?;
+        read_available(&mut stdout_pipe, &mut stdout, max_len)?;
+        read_available(&mut stderr_pipe, &mut stderr, max_len)?;
+        if let Some(status) = status {
             return Ok(Output {
                 status,
                 stdout,
@@ -146,10 +148,27 @@ fn wait_with_limits(child: &mut Child, timeout: Duration, max_len: u64) -> io::R
     }
 }
 
-fn read_limited<R: Read>(reader: Option<R>, max_len: u64) -> io::Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    if let Some(reader) = reader {
-        reader.take(max_len + 1).read_to_end(&mut bytes)?;
+fn set_nonblocking<F: AsRawFd>(pipe: &Option<F>) -> io::Result<()> {
+    if let Some(pipe) = pipe {
+        if unsafe { libc::fcntl(pipe.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) } == -1 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
+/// Appends the output that a non-blocking `pipe` holds right now to `bytes`.
+fn read_available<R: Read>(
+    pipe: &mut Option<R>,
+    bytes: &mut Vec<u8>,
+    max_len: u64,
+) -> io::Result<()> {
+    if let Some(pipe) = pipe {
+        let limit = max_len + 1 - bytes.len() as u64;
+        match pipe.take(limit).read_to_end(bytes) {
+            Err(err) if err.kind() != io::ErrorKind::WouldBlock => return Err(err),
+            _ => {}
+        }
     }
     if bytes.len() as u64 > max_len {
         return Err(io::Error::new(
@@ -157,7 +176,7 @@ fn read_limited<R: Read>(reader: Option<R>, max_len: u64) -> io::Result<Vec<u8>>
             "tmsu printed too much output",
         ));
     }
-    Ok(bytes)
+    Ok(())
 }
 
 fn check_status(output: &Output) -> io::Result<()> {
@@ -275,8 +294,6 @@ mod tests {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    // keep this well below the 5 second limit of the other tests, because the child process holds
-    // copies of the other tests' pipes open until exec
     const SLOW_START: Duration = Duration::from_secs(2);
 
     fn temp_dir(test_name: &str) -> PathBuf {
@@ -396,6 +413,14 @@ mod tests {
         let output = limited_output(path, command, Duration::from_secs(5), 3).unwrap();
         assert_eq!(output.stdout, b"abc");
         assert!(check_status(&output).is_ok());
+    }
+
+    #[test]
+    fn limited_output_does_not_wait_for_other_holders_of_the_pipes() {
+        // the background process keeps the pipes open after the shell has ended
+        let output = shell("sleep 10 & echo abc; echo def >&2");
+        assert_eq!(output.stdout, b"abc\n");
+        assert_eq!(output.stderr, b"def\n");
     }
 
     #[test]
