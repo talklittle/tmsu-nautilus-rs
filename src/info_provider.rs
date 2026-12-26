@@ -27,4 +27,8 @@ impl InfoProvider for TmsuInfoProvider {
 
         file_info.add_attribute(attr_name, &attr_value);
     }
+
+    fn allow_parallel_updates(&self) -> bool {
+        true
+    }
 }
