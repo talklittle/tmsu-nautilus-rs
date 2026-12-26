@@ -8,7 +8,8 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-const TAGS_TIMEOUT: Duration = Duration::from_secs(5);
+// leave enough time for files and databases on slow network mounts
+const TAGS_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_TAGS_OUTPUT: u64 = 1024 * 1024;
 const MAX_ERROR_LINES: usize = 10;
 
