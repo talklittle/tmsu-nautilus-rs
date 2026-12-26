@@ -12,6 +12,7 @@ extern crate nautilus_extension;
 extern crate percent_encoding;
 
 pub mod column_provider;
+mod file_helpers;
 mod gtk_helpers;
 pub mod info_provider;
 pub mod menu_provider;

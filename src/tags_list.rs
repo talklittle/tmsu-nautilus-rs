@@ -1,17 +1,19 @@
 // GTK List Box widget
 
+use crate::file_helpers::local_path;
 use crate::tmsu_commands;
 use gtk;
 use gtk::builders::ScrolledWindowBuilder;
 use gtk::prelude::*;
 use nautilus_extension::FileInfo;
-use percent_encoding;
+use std::path::{Path, PathBuf};
 
 /// Returns `None` if any file is not local, because TMSU only handles local paths.
 pub fn new_widget(files: &[FileInfo]) -> Option<gtk::Widget> {
-    if files.iter().any(|file| file.get_uri_scheme() != "file") {
-        return None;
-    }
+    let paths = files
+        .iter()
+        .map(local_path)
+        .collect::<Option<Vec<PathBuf>>>()?;
 
     let frame = gtk::Frame::new(None);
 
@@ -20,8 +22,8 @@ pub fn new_widget(files: &[FileInfo]) -> Option<gtk::Widget> {
     frame.add(&scrolled_window);
 
     let mut list_box = gtk::ListBox::new();
-    for file in files {
-        add_tag_rows_from_file(&mut list_box, file);
+    for (file, path) in files.iter().zip(&paths) {
+        add_tag_rows_from_file(&mut list_box, file, path);
     }
 
     list_box.connect_row_activated(move |list_box, list_box_row| {
@@ -37,19 +39,19 @@ pub fn new_widget(files: &[FileInfo]) -> Option<gtk::Widget> {
     Some(frame.upcast::<gtk::Widget>())
 }
 
-fn add_tag_rows_from_file(list_box: &mut gtk::ListBox, file: &FileInfo) {
+fn add_tag_rows_from_file(list_box: &mut gtk::ListBox, file: &FileInfo, path: &Path) {
     let tags = match file.attributes.get("tmsu_tags") {
         Some(value) => value.split_whitespace().map(|s| s.to_owned()).collect(),
-        None => tmsu_commands::tags(&get_path(file)),
+        None => tmsu_commands::tags(path),
     };
 
     for tag in tags {
-        let row = list_box_row(&tag, file);
+        let row = list_box_row(&tag, file, path);
         list_box.add(&row);
     }
 }
 
-fn list_box_row(tag: &str, file: &FileInfo) -> gtk::ListBoxRow {
+fn list_box_row(tag: &str, file: &FileInfo, path: &Path) -> gtk::ListBoxRow {
     let list_box_row = gtk::ListBoxRow::new();
 
     let hbox = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -75,6 +77,7 @@ fn list_box_row(tag: &str, file: &FileInfo) -> gtk::ListBoxRow {
 
     let tag_label_clone = tag_label;
     let file_clone = file.clone();
+    let path_clone = path.to_path_buf();
     entry.connect_activate(move |entry| {
         // untag old and tag new
 
@@ -86,9 +89,8 @@ fn list_box_row(tag: &str, file: &FileInfo) -> gtk::ListBoxRow {
             .map(String::from)
             .collect();
 
-        let path = get_path(&file_clone);
-        tmsu_commands::untag(&path, old_tag.as_str());
-        tmsu_commands::add_tags(&[path], &new_tags);
+        tmsu_commands::untag(&path_clone, old_tag.as_str());
+        tmsu_commands::add_tags(&[&path_clone], &new_tags);
         file_clone.invalidate_extension_info();
 
         tag_label_clone.set_text(entry.text().as_str());
@@ -102,8 +104,9 @@ fn list_box_row(tag: &str, file: &FileInfo) -> gtk::ListBoxRow {
     hbox.pack_end(&remove_button, false, false, 0);
 
     let file_clone = file.clone();
+    let path_clone = path.to_path_buf();
     remove_button.connect_clicked(move |remove_button| {
-        on_clicked_remove_cb(remove_button, &file_clone);
+        on_clicked_remove_cb(remove_button, &file_clone, &path_clone);
     });
 
     list_box_row.show_all();
@@ -112,14 +115,7 @@ fn list_box_row(tag: &str, file: &FileInfo) -> gtk::ListBoxRow {
     list_box_row
 }
 
-fn get_path(file_info: &FileInfo) -> String {
-    let uri = file_info.get_uri();
-    percent_encoding::percent_decode(uri[7..].as_ref())
-        .decode_utf8_lossy()
-        .into_owned()
-}
-
-fn on_clicked_remove_cb(button: &gtk::Button, file: &FileInfo) {
+fn on_clicked_remove_cb(button: &gtk::Button, file: &FileInfo, path: &Path) {
     let hbox = button.parent().unwrap();
     let list_box_row = hbox.parent().unwrap();
     let mut list_box = list_box_row
@@ -137,8 +133,7 @@ fn on_clicked_remove_cb(button: &gtk::Button, file: &FileInfo) {
         .clone();
     let tag = tag_label.downcast::<gtk::Label>().unwrap().text();
 
-    let path = get_path(file);
-    tmsu_commands::untag(&path, tag.as_str());
+    tmsu_commands::untag(path, tag.as_str());
     file.invalidate_extension_info();
 
     // remove all and repopulate list
@@ -147,7 +142,7 @@ fn on_clicked_remove_cb(button: &gtk::Button, file: &FileInfo) {
         list_box.remove(&row);
     }
 
-    add_tag_rows_from_file(&mut list_box, file);
+    add_tag_rows_from_file(&mut list_box, file, path);
     list_box.show();
 }
 

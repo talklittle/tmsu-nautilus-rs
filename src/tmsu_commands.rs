@@ -1,18 +1,17 @@
-use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::process::Command;
 
-pub fn tags(path: &str) -> Vec<String> {
+pub fn tags(path: &Path) -> Vec<String> {
     let output_result = Command::new("tmsu")
         .arg("tags")
         .arg("-1") // one tag per line
-        .arg(&path)
+        .arg(path)
         .current_dir(working_dir(path))
         .output();
 
     match output_result {
-        Ok(output) => parse_tags(&output.stdout, Path::new(path)),
+        Ok(output) => parse_tags(&output.stdout, path),
         Err(err) => {
             eprintln!("could not query tmsu tags: {}", err);
             Vec::new()
@@ -34,8 +33,8 @@ fn parse_tags(stdout: &[u8], path: &Path) -> Vec<String> {
         .collect()
 }
 
-pub fn add_tags<S: AsRef<OsStr>, T: AsRef<str>>(filenames: &[S], tags: &[T]) {
-    if filenames.is_empty() {
+pub fn add_tags<P: AsRef<Path>, T: AsRef<str>>(paths: &[P], tags: &[T]) {
+    if paths.is_empty() {
         return;
     }
 
@@ -43,14 +42,14 @@ pub fn add_tags<S: AsRef<OsStr>, T: AsRef<str>>(filenames: &[S], tags: &[T]) {
         Command::new("tmsu")
             .arg("tag")
             .arg(format!("--tags=\"{}\"", tag.as_ref()))
-            .args(filenames)
-            .current_dir(working_dir(&filenames[0]))
+            .args(paths.iter().map(|path| path.as_ref()))
+            .current_dir(working_dir(paths[0].as_ref()))
             .output()
             .expect("failed to tag files");
     }
 }
 
-pub fn untag(path: &str, tag: &str) {
+pub fn untag(path: &Path, tag: &str) {
     Command::new("tmsu")
         .arg("untag")
         .arg(path)
@@ -60,8 +59,7 @@ pub fn untag(path: &str, tag: &str) {
         .expect("could not untag");
 }
 
-fn working_dir<S: AsRef<OsStr> + ?Sized>(path: &S) -> &Path {
-    let path = Path::new(path);
+fn working_dir(path: &Path) -> &Path {
     // use the path itself for the filesystem root, which has no parent
     path.parent().unwrap_or(path)
 }

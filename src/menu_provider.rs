@@ -1,3 +1,4 @@
+use crate::file_helpers::local_path;
 use crate::glib_ffi::gpointer;
 use crate::gobject_ffi::GObject;
 use crate::gtk_ffi::GtkWidget;
@@ -8,7 +9,7 @@ use gdk;
 use gtk;
 use gtk::prelude::*;
 use nautilus_extension::{FileInfo, Menu, MenuItem, MenuProvider};
-use percent_encoding;
+use std::path::PathBuf;
 
 pub struct TmsuMenuProvider {}
 
@@ -103,8 +104,8 @@ fn show_add_tag_window(files: Vec<FileInfo>) {
 
 fn add_tags(entry: &gtk::Entry, file_infos: &[FileInfo], window: &gtk::Window) {
     let entry_text = entry.text();
-    let filenames = filenames(file_infos);
-    if filenames.is_empty() {
+    let paths: Vec<PathBuf> = file_infos.iter().filter_map(local_path).collect();
+    if paths.is_empty() {
         gtk_helpers::show_error_dialog(
             Some(window),
             "Could not add tags. Unsupported files selected.",
@@ -118,26 +119,9 @@ fn add_tags(entry: &gtk::Entry, file_infos: &[FileInfo], window: &gtk::Window) {
         .split_whitespace()
         .map(String::from)
         .collect();
-    tmsu_commands::add_tags(&filenames, &tags);
+    tmsu_commands::add_tags(&paths, &tags);
 
     window.close();
-}
-
-fn filenames(files: &[FileInfo]) -> Vec<String> {
-    let mut filenames = Vec::new();
-    for file_info in files {
-        let uri_scheme = file_info.get_uri_scheme();
-        if uri_scheme != "file" {
-            continue;
-        }
-
-        let uri = file_info.get_uri();
-        let path = percent_encoding::percent_decode(uri[7..].as_ref())
-            .decode_utf8_lossy()
-            .into_owned();
-        filenames.push(path);
-    }
-    filenames
 }
 
 fn invalidate_file_infos(files: &[FileInfo]) {
