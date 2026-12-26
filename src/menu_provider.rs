@@ -104,6 +104,11 @@ fn show_add_tag_window(files: Vec<FileInfo>) {
 fn add_tags(entry: &gtk::Entry, file_infos: &[FileInfo], window: &gtk::Window) {
     let entry_text = entry.text();
     let filenames = filenames(file_infos);
+    if filenames.is_empty() {
+        gtk_helpers::show_error_dialog(window, "Could not add tags. Unsupported files selected.");
+        window.close();
+        return;
+    }
 
     let tags: Vec<String> = entry_text
         .as_str()
