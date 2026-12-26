@@ -106,11 +106,10 @@ fn add_tags(entry: &gtk::Entry, file_infos: &[FileInfo], window: &gtk::Window) {
     let entry_text = entry.text();
     let paths: Vec<PathBuf> = file_infos.iter().filter_map(local_path).collect();
     if paths.is_empty() {
-        gtk_helpers::show_error_dialog(
-            Some(window),
+        gtk_helpers::show_error_dialog_and_close(
+            window,
             "Could not add tags. Unsupported files selected.",
         );
-        window.close();
         return;
     }
 
@@ -119,7 +118,11 @@ fn add_tags(entry: &gtk::Entry, file_infos: &[FileInfo], window: &gtk::Window) {
         .split_whitespace()
         .map(String::from)
         .collect();
-    tmsu_commands::add_tags(&paths, &tags);
+    if let Err(err) = tmsu_commands::add_tags(&paths, &tags) {
+        let message = format!("Could not add tags. {}", err);
+        gtk_helpers::show_error_dialog_and_close(window, &message);
+        return;
+    }
 
     window.close();
 }

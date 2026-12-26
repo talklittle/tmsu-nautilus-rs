@@ -1,6 +1,7 @@
 // GTK List Box widget
 
 use crate::file_helpers::local_path;
+use crate::gtk_helpers;
 use crate::tmsu_commands;
 use gtk;
 use gtk::builders::ScrolledWindowBuilder;
@@ -21,9 +22,9 @@ pub fn new_widget(files: &[FileInfo]) -> Option<gtk::Widget> {
     scrolled_window.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Always);
     frame.add(&scrolled_window);
 
-    let mut list_box = gtk::ListBox::new();
+    let list_box = gtk::ListBox::new();
     for (file, path) in files.iter().zip(&paths) {
-        add_tag_rows_from_file(&mut list_box, file, path);
+        add_tag_rows_from_file(&list_box, file, path);
     }
 
     list_box.connect_row_activated(move |list_box, list_box_row| {
@@ -39,7 +40,7 @@ pub fn new_widget(files: &[FileInfo]) -> Option<gtk::Widget> {
     Some(frame.upcast::<gtk::Widget>())
 }
 
-fn add_tag_rows_from_file(list_box: &mut gtk::ListBox, file: &FileInfo, path: &Path) {
+fn add_tag_rows_from_file(list_box: &gtk::ListBox, file: &FileInfo, path: &Path) {
     let result = match file.attributes.get("tmsu_tags") {
         Some(value) => Ok(value.split_whitespace().map(|s| s.to_owned()).collect()),
         None => tmsu_commands::tags(path),
@@ -111,14 +112,25 @@ fn list_box_row(tag: &str, file: &FileInfo, path: &Path) -> gtk::ListBoxRow {
             .map(String::from)
             .collect();
 
-        tmsu_commands::untag(&path_clone, old_tag.as_str());
-        tmsu_commands::add_tags(&[&path_clone], &new_tags);
+        let result = tmsu_commands::untag(&path_clone, old_tag.as_str())
+            .and_then(|()| tmsu_commands::add_tags(&[&path_clone], &new_tags));
         file_clone.invalidate_extension_info();
 
-        tag_label_clone.set_text(entry.text().as_str());
+        // look up the window before the reload, because the reload removes the entry from the window
+        let window = gtk_helpers::toplevel_window(entry);
 
-        entry.hide();
-        tag_label_clone.show();
+        // reload even after an error, because the old tag is gone if only adding the new tags failed
+        if let Some(list_box) = entry
+            .ancestor(gtk::ListBox::static_type())
+            .and_then(|widget| widget.downcast::<gtk::ListBox>().ok())
+        {
+            reload_tag_rows(&list_box, &file_clone, &path_clone);
+        }
+
+        if let Err(err) = result {
+            let message = format!("Could not edit tag. {}", err);
+            gtk_helpers::show_error_dialog(window.as_ref(), &message);
+        }
     });
 
     let remove_button = gtk::Button::new();
@@ -140,7 +152,7 @@ fn list_box_row(tag: &str, file: &FileInfo, path: &Path) -> gtk::ListBoxRow {
 fn on_clicked_remove_cb(button: &gtk::Button, file: &FileInfo, path: &Path) {
     let hbox = button.parent().unwrap();
     let list_box_row = hbox.parent().unwrap();
-    let mut list_box = list_box_row
+    let list_box = list_box_row
         .parent()
         .unwrap()
         .downcast::<gtk::ListBox>()
@@ -155,17 +167,25 @@ fn on_clicked_remove_cb(button: &gtk::Button, file: &FileInfo, path: &Path) {
         .clone();
     let tag = tag_label.downcast::<gtk::Label>().unwrap().text();
 
-    tmsu_commands::untag(path, tag.as_str());
+    let result = tmsu_commands::untag(path, tag.as_str());
     file.invalidate_extension_info();
 
-    // remove all and repopulate list
+    // reload even after an error, because untag also fails if the file no longer has the tag
+    reload_tag_rows(&list_box, file, path);
 
+    if let Err(err) = result {
+        let message = format!("Could not remove tag. {}", err);
+        let window = gtk_helpers::toplevel_window(&list_box);
+        gtk_helpers::show_error_dialog(window.as_ref(), &message);
+    }
+}
+
+fn reload_tag_rows(list_box: &gtk::ListBox, file: &FileInfo, path: &Path) {
     for row in list_box.children() {
         list_box.remove(&row);
     }
 
-    add_tag_rows_from_file(&mut list_box, file, path);
-    list_box.show();
+    add_tag_rows_from_file(list_box, file, path);
 }
 
 fn on_row_activated(_list_box: &gtk::ListBox, list_box_row: &gtk::ListBoxRow) {

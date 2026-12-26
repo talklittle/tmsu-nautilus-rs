@@ -142,28 +142,33 @@ fn displayable(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).replace('\0', "\u{FFFD}")
 }
 
-pub fn add_tags<P: AsRef<Path>, T: AsRef<str>>(paths: &[P], tags: &[T]) {
+pub fn add_tags<P: AsRef<Path>, T: AsRef<str>>(paths: &[P], tags: &[T]) -> io::Result<()> {
     if paths.is_empty() {
-        return;
+        return Ok(());
     }
 
+    let mut result = Ok(());
     for tag in tags {
-        tmsu_command(paths[0].as_ref())
-            .and_then(|mut command| {
-                command
-                    .arg("tag")
-                    .arg(format!("--tags=\"{}\"", tag.as_ref()))
-                    .args(paths.iter().map(|path| path.as_ref()))
-                    .output()
-            })
-            .expect("failed to tag files");
+        let mut command = tmsu_command(paths[0].as_ref())?;
+        command
+            .arg("tag")
+            .arg(format!("--tags=\"{}\"", tag.as_ref()))
+            .args(paths.iter().map(|path| path.as_ref()));
+        // add the other tags even after an error, because tmsu reports an error if it could not
+        // tag one of the files, although it tagged the rest
+        result = result.and(run(&mut command));
     }
+    result
 }
 
-pub fn untag(path: &Path, tag: &str) {
-    tmsu_command(path)
-        .and_then(|mut command| command.arg("untag").arg("--").arg(path).arg(tag).output())
-        .expect("could not untag");
+pub fn untag(path: &Path, tag: &str) -> io::Result<()> {
+    let mut command = tmsu_command(path)?;
+    command.arg("untag").arg("--").arg(path).arg(tag);
+    run(&mut command)
+}
+
+fn run(command: &mut Command) -> io::Result<()> {
+    check_status(&command.output()?)
 }
 
 fn tmsu_command(path: &Path) -> io::Result<Command> {
