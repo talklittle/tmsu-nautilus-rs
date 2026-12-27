@@ -8,14 +8,13 @@ use gtk::gio;
 use gtk::prelude::*;
 use nautilus_extension::FileInfo;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// Returns `None` if any file is not local, because TMSU only handles local paths.
 pub fn new_widget(files: &[FileInfo]) -> Option<gtk::Widget> {
-    let paths = files
-        .iter()
-        .map(local_path)
-        .collect::<Option<Vec<PathBuf>>>()?;
+    if files.iter().any(|file| local_path(file).is_none()) {
+        return None;
+    }
 
     let frame = gtk::Frame::new(None);
 
@@ -24,8 +23,8 @@ pub fn new_widget(files: &[FileInfo]) -> Option<gtk::Widget> {
     frame.add(&scrolled_window);
 
     let list_box = gtk::ListBox::new();
-    for (file, path) in files.iter().zip(&paths) {
-        add_tag_rows_from_file(&list_box, file, path);
+    for file in files {
+        add_tag_rows_from_file(&list_box, file);
     }
 
     list_box.connect_row_activated(move |list_box, list_box_row| {
@@ -41,30 +40,33 @@ pub fn new_widget(files: &[FileInfo]) -> Option<gtk::Widget> {
     Some(frame.upcast::<gtk::Widget>())
 }
 
-fn add_tag_rows_from_file(list_box: &gtk::ListBox, file: &FileInfo, path: &Path) {
+/// Do not keep the returned path for later edits, because the user can rename the file while the list
+/// is open.
+fn current_path(file: &FileInfo) -> io::Result<PathBuf> {
+    local_path(file).ok_or_else(|| {
+        let message = "The file is no longer in a local folder";
+        io::Error::new(io::ErrorKind::Other, message)
+    })
+}
+
+fn add_tag_rows_from_file(list_box: &gtk::ListBox, file: &FileInfo) {
     if let Some(value) = file.attributes.get("tmsu_tags") {
         let tags = value.split_whitespace().map(|s| s.to_owned()).collect();
-        add_tag_rows(list_box, file, path, Ok(tags));
+        add_tag_rows(list_box, file, Ok(tags));
         return;
     }
 
     let loading_row = message_row("Loading tags\u{2026}");
     list_box.add(&loading_row);
-    replace_rows_after_lookup(list_box, vec![loading_row.upcast()], file, path);
+    replace_rows_after_lookup(list_box, vec![loading_row.upcast()], file);
 }
 
-fn replace_rows_after_lookup(
-    list_box: &gtk::ListBox,
-    old_rows: Vec<gtk::Widget>,
-    file: &FileInfo,
-    path: &Path,
-) {
-    let path_clone = path.to_path_buf();
-    let lookup = gio::spawn_blocking(move || tmsu_commands::tags(&path_clone));
+fn replace_rows_after_lookup(list_box: &gtk::ListBox, old_rows: Vec<gtk::Widget>, file: &FileInfo) {
+    let path = current_path(file);
+    let lookup = gio::spawn_blocking(move || tmsu_commands::tags(&path?));
 
     let list_box = list_box.clone();
     let file = file.clone();
-    let path = path.to_path_buf();
     glib::spawn_future_local(async move {
         let result = lookup.await.unwrap_or_else(|_| {
             let message = "The tag lookup stopped unexpectedly";
@@ -78,21 +80,16 @@ fn replace_rows_after_lookup(
         for row in &old_rows {
             list_box.remove(row);
         }
-        add_tag_rows(&list_box, &file, &path, result);
+        add_tag_rows(&list_box, &file, result);
         list_box.set_sensitive(true);
     });
 }
 
-fn add_tag_rows(
-    list_box: &gtk::ListBox,
-    file: &FileInfo,
-    path: &Path,
-    result: io::Result<Vec<String>>,
-) {
+fn add_tag_rows(list_box: &gtk::ListBox, file: &FileInfo, result: io::Result<Vec<String>>) {
     match result {
         Ok(tags) => {
             for tag in tags {
-                let row = list_box_row(&tag, file, path);
+                let row = list_box_row(&tag, file);
                 list_box.add(&row);
             }
         }
@@ -117,7 +114,7 @@ fn message_row(message: &str) -> gtk::ListBoxRow {
     row
 }
 
-fn list_box_row(tag: &str, file: &FileInfo, path: &Path) -> gtk::ListBoxRow {
+fn list_box_row(tag: &str, file: &FileInfo) -> gtk::ListBoxRow {
     let list_box_row = gtk::ListBoxRow::new();
 
     let hbox = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -143,7 +140,6 @@ fn list_box_row(tag: &str, file: &FileInfo, path: &Path) -> gtk::ListBoxRow {
 
     let tag_label_clone = tag_label;
     let file_clone = file.clone();
-    let path_clone = path.to_path_buf();
     entry.connect_activate(move |entry| {
         // untag old and tag new
 
@@ -155,8 +151,10 @@ fn list_box_row(tag: &str, file: &FileInfo, path: &Path) -> gtk::ListBoxRow {
             .map(String::from)
             .collect();
 
-        let result = tmsu_commands::untag(&path_clone, old_tag.as_str())
-            .and_then(|()| tmsu_commands::add_tags(&[&path_clone], &new_tags));
+        let result = current_path(&file_clone).and_then(|path| {
+            tmsu_commands::untag(&path, old_tag.as_str())?;
+            tmsu_commands::add_tags(&[path], &new_tags)
+        });
         file_clone.invalidate_extension_info();
 
         // reload even after an error, because the old tag is gone if only adding the new tags failed
@@ -164,7 +162,7 @@ fn list_box_row(tag: &str, file: &FileInfo, path: &Path) -> gtk::ListBoxRow {
             .ancestor(gtk::ListBox::static_type())
             .and_then(|widget| widget.downcast::<gtk::ListBox>().ok())
         {
-            reload_tag_rows(&list_box, &file_clone, &path_clone);
+            reload_tag_rows(&list_box, &file_clone);
         }
 
         if let Err(err) = result {
@@ -179,9 +177,8 @@ fn list_box_row(tag: &str, file: &FileInfo, path: &Path) -> gtk::ListBoxRow {
     hbox.pack_end(&remove_button, false, false, 0);
 
     let file_clone = file.clone();
-    let path_clone = path.to_path_buf();
     remove_button.connect_clicked(move |remove_button| {
-        on_clicked_remove_cb(remove_button, &file_clone, &path_clone);
+        on_clicked_remove_cb(remove_button, &file_clone);
     });
 
     list_box_row.show_all();
@@ -190,7 +187,7 @@ fn list_box_row(tag: &str, file: &FileInfo, path: &Path) -> gtk::ListBoxRow {
     list_box_row
 }
 
-fn on_clicked_remove_cb(button: &gtk::Button, file: &FileInfo, path: &Path) {
+fn on_clicked_remove_cb(button: &gtk::Button, file: &FileInfo) {
     let hbox = button.parent().unwrap();
     let list_box_row = hbox.parent().unwrap();
     let list_box = list_box_row
@@ -208,11 +205,11 @@ fn on_clicked_remove_cb(button: &gtk::Button, file: &FileInfo, path: &Path) {
         .clone();
     let tag = tag_label.downcast::<gtk::Label>().unwrap().text();
 
-    let result = tmsu_commands::untag(path, tag.as_str());
+    let result = current_path(file).and_then(|path| tmsu_commands::untag(&path, tag.as_str()));
     file.invalidate_extension_info();
 
     // reload even after an error, because untag also fails if the file no longer has the tag
-    reload_tag_rows(&list_box, file, path);
+    reload_tag_rows(&list_box, file);
 
     if let Err(err) = result {
         let message = format!("Could not remove tag. {}", err);
@@ -221,13 +218,13 @@ fn on_clicked_remove_cb(button: &gtk::Button, file: &FileInfo, path: &Path) {
     }
 }
 
-fn reload_tag_rows(list_box: &gtk::ListBox, file: &FileInfo, path: &Path) {
+fn reload_tag_rows(list_box: &gtk::ListBox, file: &FileInfo) {
     // keep the old rows until the lookup finishes, because a shorter list would lose the scroll
     // position
     let old_rows = list_box.children();
     // prevent further edits until then, because the old rows can include a tag that is gone
     list_box.set_sensitive(false);
-    replace_rows_after_lookup(list_box, old_rows, file, path);
+    replace_rows_after_lookup(list_box, old_rows, file);
 }
 
 fn on_row_activated(_list_box: &gtk::ListBox, list_box_row: &gtk::ListBoxRow) {
