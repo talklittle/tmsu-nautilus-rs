@@ -93,7 +93,7 @@ fn limited_output(
         // keep the slot until tmsu has ended, even if the caller stopped waiting, so that hung
         // lookups cannot pile up
         let _slot = slot;
-        let _ = sender.send(run_with_limits(&mut command, timeout, max_len));
+        let _ = sender.send(run_with_limits(&mut command, Some(timeout), Some(max_len)));
     });
     receiver
         .recv_timeout(timeout)
@@ -104,7 +104,11 @@ fn timed_out() -> io::Error {
     io::Error::new(io::ErrorKind::TimedOut, "tmsu took too long")
 }
 
-fn run_with_limits(command: &mut Command, timeout: Duration, max_len: u64) -> io::Result<Output> {
+fn run_with_limits(
+    command: &mut Command,
+    timeout: Option<Duration>,
+    max_len: Option<u64>,
+) -> io::Result<Output> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -117,8 +121,12 @@ fn run_with_limits(command: &mut Command, timeout: Duration, max_len: u64) -> io
     result
 }
 
-fn wait_with_limits(child: &mut Child, timeout: Duration, max_len: u64) -> io::Result<Output> {
-    let deadline = Instant::now() + timeout;
+fn wait_with_limits(
+    child: &mut Child,
+    timeout: Option<Duration>,
+    max_len: Option<u64>,
+) -> io::Result<Output> {
+    let deadline = timeout.map(|timeout| Instant::now() + timeout);
 
     let mut stdout_pipe = child.stdout.take();
     let mut stderr_pipe = child.stderr.take();
@@ -141,7 +149,7 @@ fn wait_with_limits(child: &mut Child, timeout: Duration, max_len: u64) -> io::R
                 stderr,
             });
         }
-        if Instant::now() >= deadline {
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
             return Err(timed_out());
         }
         thread::sleep(Duration::from_millis(1));
@@ -161,16 +169,16 @@ fn set_nonblocking<F: AsRawFd>(pipe: &Option<F>) -> io::Result<()> {
 fn read_available<R: Read>(
     pipe: &mut Option<R>,
     bytes: &mut Vec<u8>,
-    max_len: u64,
+    max_len: Option<u64>,
 ) -> io::Result<()> {
     if let Some(pipe) = pipe {
-        let limit = max_len + 1 - bytes.len() as u64;
+        let limit = max_len.map_or(u64::MAX, |max_len| max_len + 1 - bytes.len() as u64);
         match pipe.take(limit).read_to_end(bytes) {
             Err(err) if err.kind() != io::ErrorKind::WouldBlock => return Err(err),
             _ => {}
         }
     }
-    if bytes.len() as u64 > max_len {
+    if max_len.is_some_and(|max_len| bytes.len() as u64 > max_len) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "tmsu printed too much output",
@@ -243,7 +251,9 @@ pub fn untag(path: &Path, tag: &str) -> io::Result<()> {
 }
 
 fn run(command: &mut Command) -> io::Result<()> {
-    check_status(&command.output()?)
+    // set no limits, because tmsu can take long to tag large files, and stopping tmsu early would
+    // leave the edit incomplete
+    check_status(&run_with_limits(command, None, None)?)
 }
 
 fn tmsu_command(path: &Path) -> io::Result<Command> {
@@ -281,7 +291,7 @@ fn working_dir(path: &Path) -> &Path {
 #[cfg(test)]
 mod tests {
     use super::{
-        check_status, find_in_path, is_no_database_error, limited_output, parse_tags,
+        check_status, find_in_path, is_no_database_error, limited_output, parse_tags, run,
         MAX_LOOKUPS_PER_FOLDER,
     };
     use std::env;
@@ -421,6 +431,17 @@ mod tests {
         let output = shell("sleep 10 & echo abc; echo def >&2");
         assert_eq!(output.stdout, b"abc\n");
         assert_eq!(output.stderr, b"def\n");
+    }
+
+    #[test]
+    fn run_does_not_wait_for_other_holders_of_the_pipes() {
+        let mut command = Command::new("sh");
+        // the background process keeps the pipes open after the shell has ended
+        command.arg("-c").arg("sleep 10 & echo abc >&2; exit 1");
+        let start = Instant::now();
+        let err = run(&mut command).unwrap_err();
+        assert_eq!(err.to_string(), "abc");
+        assert!(start.elapsed() < Duration::from_secs(5));
     }
 
     #[test]
