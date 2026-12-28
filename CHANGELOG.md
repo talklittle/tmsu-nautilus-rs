@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.7.0 (2026-12-28)
+
+* Show an error instead of crashing when only non-local files are selected.
+* Show an error when tmsu is missing or fails, instead of crashing or ignoring the failure.
+* Fixed crash when viewing or changing the tags of the filesystem root.
+* Fixed crash when the same TMSU menu item is used twice.
+* Fixed crashes and wrong tags caused by unusual characters in tags or file names.
+* Fixed removing tags that start with a dash.
+* Fixed the tags list showing several tags as one after an edit.
+* Fixed the tags list jumping to the top when a tag is opened for editing.
+* Fixed Nautilus freezing while tags load in the TMSU tags column, the Properties page and the "Edit tags" window, and limited each lookup to 15 seconds.
+* Fixed a rare freeze when changing tags while a network folder does not respond.
+* Load tags for several folders at the same time, so a slow folder no longer delays the TMSU tags column in other windows.
+* Ignore relative and empty PATH entries when looking for tmsu.
+* Updated nautilus-extension to 0.9.1.
+* Updated gtk-rs dependencies to gtk 0.19 and glib 0.22.
+* Require GTK+ 3.22, GLib 2.56 and Rust 1.92.
+* Require glibc 2.34 for the released .deb and .so.
+
 ## 0.6.2 (2022-07-27)
 
 * Fixed tags edit dialog invalidation bug causing temporary "unknown" text in TMSU tags column.

@@ -21,7 +21,7 @@ If your installation is successful, you will see this Nautilus logs when running
 
 ```shell
 $ nautilus
-Initializing TMSU Nautilus 0.6.2
+Initializing TMSU Nautilus 0.7.0
 ```
 
 **From .deb (Ubuntu/Debian):**
