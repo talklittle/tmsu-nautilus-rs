@@ -1,5 +1,9 @@
 name: CI
-on: push
+on:
+  # Match branches only, because release.yml calls this workflow for tags.
+  push:
+    branches: ['**']
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -41,35 +45,3 @@ jobs:
             tmsu-nautilus-*/libtmsu-nautilus.so
             target/debian/tmsu-nautilus*.deb
           if-no-files-found: error
-  release:
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      # Fetch all history and tags to list the commits since the last tag.
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: dist
-      - name: GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" --clobber \
-              tmsu-nautilus-*/libtmsu-nautilus.so \
-              target/debian/tmsu-nautilus*.deb
-          else
-            last_tag=$(git describe --tags --abbrev=0 HEAD^)
-            notes=$(git log --no-merges --format='* %s' "$last_tag..HEAD")
-            gh release create "$GITHUB_REF_NAME" \
-              --verify-tag --title "$GITHUB_REF_NAME" --notes "$notes" \
-              tmsu-nautilus-*/libtmsu-nautilus.so \
-              target/debian/tmsu-nautilus*.deb
-          fi
