@@ -1,5 +1,7 @@
 # TMSU Nautilus Extension
 
+[![Build Status](https://github.com/talklittle/tmsu-nautilus-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/talklittle/tmsu-nautilus-rs/actions?query=workflow%3ACI)
+
 GNOME Nautilus extension for file tagging using [TMSU](https://github.com/oniony/TMSU/).
 
 **[Screenshots](SCREENSHOTS.md)**
