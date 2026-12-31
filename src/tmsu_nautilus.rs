@@ -1,7 +1,7 @@
 use crate::glib_ffi::GType;
 use crate::gobject_ffi::GTypeModule;
 use libc::c_int;
-use nautilus_extension::NautilusModule;
+use nautilus_extension3::NautilusModule;
 
 use crate::column_provider;
 use crate::info_provider;

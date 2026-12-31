@@ -1,6 +1,6 @@
 use crate::file_helpers::local_path;
 use crate::tmsu_commands;
-use nautilus_extension::{FileInfo, InfoProvider};
+use nautilus_extension3::{FileInfo, InfoProvider};
 use std::io;
 
 pub struct TmsuInfoProvider {}

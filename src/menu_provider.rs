@@ -6,7 +6,7 @@ use crate::tmsu_commands;
 use gdk;
 use gtk;
 use gtk::prelude::*;
-use nautilus_extension::{FileInfo, Menu, MenuItem, MenuProvider};
+use nautilus_extension3::{FileInfo, Menu, MenuItem, MenuProvider};
 use std::path::PathBuf;
 
 pub struct TmsuMenuProvider {}

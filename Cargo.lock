@@ -389,10 +389,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "nautilus-extension"
-version = "0.9.1"
+name = "nautilus-extension3"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b18726e37cfa4309a116c1b1f10d6fce93b706cff1b4b36ae15ca765e759457"
+checksum = "582e1804c100ab79b428ac7e88f771d03a6dcf3d399d220ca1ab83c3f3373ff8"
 dependencies = [
  "gio-sys",
  "glib-sys",
@@ -400,14 +400,14 @@ dependencies = [
  "gtk-sys",
  "lazy_static",
  "libc",
- "nautilus-extension-sys",
+ "nautilus-extension3-sys",
 ]
 
 [[package]]
-name = "nautilus-extension-sys"
-version = "0.9.1"
+name = "nautilus-extension3-sys"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dfec51347e92b4934e2587c0b85b785e682827e58a46e4334405347994e41b14"
+checksum = "d8480c59bc3926047ea48fba2035e75f9bdb6df8ccd4960b3747f926d8021435"
 dependencies = [
  "gio-sys",
  "glib-sys",
@@ -566,7 +566,7 @@ dependencies = [
  "gtk",
  "gtk-sys",
  "libc",
- "nautilus-extension",
+ "nautilus-extension3",
  "percent-encoding",
 ]
 

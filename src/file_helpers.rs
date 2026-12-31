@@ -1,4 +1,4 @@
-use nautilus_extension::FileInfo;
+use nautilus_extension3::FileInfo;
 use percent_encoding::percent_decode;
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;

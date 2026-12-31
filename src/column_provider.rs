@@ -1,4 +1,4 @@
-use nautilus_extension::{Column, ColumnProvider};
+use nautilus_extension3::{Column, ColumnProvider};
 
 pub struct TmsuColumnProvider {}
 

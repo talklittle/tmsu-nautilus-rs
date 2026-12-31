@@ -3,7 +3,7 @@ use crate::tags_list;
 use glib::translate::*;
 use gtk;
 use gtk::prelude::*;
-use nautilus_extension::{FileInfo, PropertyPage, PropertyPageProvider};
+use nautilus_extension3::{FileInfo, PropertyPage, PropertyPageProvider};
 
 pub struct TmsuPropertyPageProvider {}
 

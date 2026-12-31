@@ -6,7 +6,7 @@ use crate::tmsu_commands;
 use gtk;
 use gtk::gio;
 use gtk::prelude::*;
-use nautilus_extension::FileInfo;
+use nautilus_extension3::FileInfo;
 use std::io;
 use std::path::PathBuf;
 

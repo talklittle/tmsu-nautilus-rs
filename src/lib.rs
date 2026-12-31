@@ -8,7 +8,7 @@ extern crate gtk;
 extern crate gtk_sys as gtk_ffi;
 extern crate libc;
 #[macro_use(nautilus_module)]
-extern crate nautilus_extension;
+extern crate nautilus_extension3;
 extern crate percent_encoding;
 
 pub mod column_provider;
