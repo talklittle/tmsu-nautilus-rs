@@ -18,9 +18,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Keep the artifact's files separate from the checkout.
       - uses: actions/download-artifact@v8
         with:
           name: dist
+          path: dist
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -28,13 +30,13 @@ jobs:
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" --clobber \
-              tmsu-nautilus-*/libtmsu-nautilus.so \
-              target/debian/tmsu-nautilus*.deb
+              dist/tmsu-nautilus-*/libtmsu-nautilus.so \
+              dist/target/debian/tmsu-nautilus*.deb
           else
             last_tag=$(git describe --tags --abbrev=0 HEAD^)
             notes=$(git log --no-merges --format='* %s' "$last_tag..HEAD")
             gh release create "$GITHUB_REF_NAME" \
               --verify-tag --title "$GITHUB_REF_NAME" --notes "$notes" \
-              tmsu-nautilus-*/libtmsu-nautilus.so \
-              target/debian/tmsu-nautilus*.deb
+              dist/tmsu-nautilus-*/libtmsu-nautilus.so \
+              dist/target/debian/tmsu-nautilus*.deb
           fi
