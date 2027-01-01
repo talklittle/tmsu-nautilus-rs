@@ -25,7 +25,7 @@ compile:
 	@echo
 	@echo "COMPILING"
 	@echo
-	cargo build --release
+	cargo build --release --locked
 	chmod a-x target/release/$(BUILD_SO_FILENAME)
 	strip target/release/$(BUILD_SO_FILENAME)
 
