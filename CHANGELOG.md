@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1 (2027-01-02)
+
+* Fixed missing values in other extensions' columns for files that are not local.
+* Updated to nautilus-extension3 0.9.2 (crate was renamed from nautilus-extension).
+
 ## 0.7.0 (2026-12-28)
 
 * Show an error instead of crashing when only non-local files are selected.
