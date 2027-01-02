@@ -34,6 +34,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libnautilus-extension-dev libgtk-3-0
+      - name: Run tests
+        run: cargo test --locked
       - name: Build release
         run: make clean compile dist
       - name: Create .deb
